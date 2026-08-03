@@ -428,7 +428,6 @@ const App = () => {
       <AuthModal authOpen={authOpen} setAuthOpen={setAuthOpen} />
       <TrackOrder trackOpen={trackOpen} setTrackOpen={setTrackOpen} />
       <AdminDashboard adminOpen={adminOpen} setAdminOpen={setAdminOpen} />
-      <ChatBot />
       <RegisterBusiness
         registerBizOpen={registerBizOpen}
         setRegisterBizOpen={setRegisterBizOpen}
