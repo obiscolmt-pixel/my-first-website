@@ -344,7 +344,21 @@ export default function VTUPage({ onClose }) {
   const getUserEmail = () => JSON.parse(localStorage.getItem("user") || "{}")?.email || "";
   const getUser = () => JSON.parse(localStorage.getItem("user") || "{}");
 
-  const initiatePaystackPayment = (amount, email, onSuccess) => {
+  // Ask the server first, so a customer is never charged when we can't deliver
+  const canServe = async (amount) => {
+    try {
+      const r = await fetch(`${API_BASE}/api/vtu/available?amount=${amount}`);
+      const d = await r.json();
+      return d.ok !== false;
+    } catch { return true; }
+  };
+
+  const initiatePaystackPayment = async (amount, email, onSuccess) => {
+    if (!(await canServe(amount))) {
+      setLoading(false);
+      setError("Service temporarily unavailable. Please try again shortly. You have not been charged.");
+      return;
+    }
     const handler = window.PaystackPop.setup({
       key: import.meta.env.VITE_PAYSTACK_PUBLIC_KEY,
       email, amount: amount * 100, currency: "NGN", ref: `vtu_${Date.now()}`,
