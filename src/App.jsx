@@ -375,7 +375,7 @@ const App = () => {
         walletBalance={walletBalance}
       />
 
-      {activeDepartment === "home" && (
+            {activeDepartment === "home" && (
         <HomePage
           addToCart={addToCart}
           addToWishlist={addToWishlist}
@@ -385,6 +385,7 @@ const App = () => {
           setWalletOpen={setWalletOpen}
         />
       )}
+      
       {activeDepartment === "gadgets" && (
         <Products
           searchQuery={searchQuery}
