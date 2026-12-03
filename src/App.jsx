@@ -61,9 +61,21 @@ const Onboarding = ({ onDone }) => {
           <img
             src="/icons/icon-512.png"
             alt="Obisco Store"
-            style={{ width: 120, height: 120, borderRadius: 24, marginBottom: 24 }}
+            style={{
+              width: 120,
+              height: 120,
+              borderRadius: 24,
+              marginBottom: 24,
+            }}
           />
-          <h1 style={{ color: "#f97316", fontSize: 32, fontWeight: 900, margin: 0 }}>
+          <h1
+            style={{
+              color: "#f97316",
+              fontSize: 32,
+              fontWeight: 900,
+              margin: 0,
+            }}
+          >
             Obisco Store
           </h1>
           <p style={{ color: "#9ca3af", fontSize: 15, marginTop: 8 }}>
@@ -72,9 +84,15 @@ const Onboarding = ({ onDone }) => {
           <button
             onClick={() => setStep(1)}
             style={{
-              marginTop: 40, backgroundColor: "#f97316", color: "white",
-              border: "none", borderRadius: 50, padding: "14px 40px",
-              fontSize: 16, fontWeight: 700, cursor: "pointer",
+              marginTop: 40,
+              backgroundColor: "#f97316",
+              color: "white",
+              border: "none",
+              borderRadius: 50,
+              padding: "14px 40px",
+              fontSize: 16,
+              fontWeight: 700,
+              cursor: "pointer",
             }}
           >
             Get Started
@@ -85,18 +103,35 @@ const Onboarding = ({ onDone }) => {
       {step === 1 && (
         <>
           <div style={{ fontSize: 64, marginBottom: 16 }}>🔔</div>
-          <h2 style={{ color: "white", fontSize: 24, fontWeight: 800, margin: 0 }}>
+          <h2
+            style={{ color: "white", fontSize: 24, fontWeight: 800, margin: 0 }}
+          >
             Stay Updated!
           </h2>
-          <p style={{ color: "#9ca3af", fontSize: 15, marginTop: 12, maxWidth: 300, lineHeight: 1.6 }}>
-            Get notified about new deals, order updates and exclusive offers from Obisco Store.
+          <p
+            style={{
+              color: "#9ca3af",
+              fontSize: 15,
+              marginTop: 12,
+              maxWidth: 300,
+              lineHeight: 1.6,
+            }}
+          >
+            Get notified about new deals, order updates and exclusive offers
+            from Obisco Store.
           </p>
           <button
             onClick={requestNotification}
             style={{
-              marginTop: 32, backgroundColor: "#f97316", color: "white",
-              border: "none", borderRadius: 50, padding: "14px 40px",
-              fontSize: 16, fontWeight: 700, cursor: "pointer",
+              marginTop: 32,
+              backgroundColor: "#f97316",
+              color: "white",
+              border: "none",
+              borderRadius: 50,
+              padding: "14px 40px",
+              fontSize: 16,
+              fontWeight: 700,
+              cursor: "pointer",
             }}
           >
             Allow Notifications
@@ -104,8 +139,12 @@ const Onboarding = ({ onDone }) => {
           <button
             onClick={() => onDone(false)}
             style={{
-              marginTop: 12, backgroundColor: "transparent", color: "#6b7280",
-              border: "none", fontSize: 14, cursor: "pointer",
+              marginTop: 12,
+              backgroundColor: "transparent",
+              color: "#6b7280",
+              border: "none",
+              fontSize: 14,
+              cursor: "pointer",
             }}
           >
             Skip for now
@@ -150,8 +189,8 @@ const App = () => {
 
   // ── Fetch wallet balance ──
   const refreshWallet = async () => {
-    const token = localStorage.getItem('token');
-    if (!token || token === 'null') return;
+    const token = localStorage.getItem("token");
+    if (!token || token === "null") return;
     try {
       const data = await getWallet();
       if (data.balance !== undefined) {
@@ -166,15 +205,14 @@ const App = () => {
   useEffect(() => {
     const timer = setTimeout(() => refreshWallet(), 300);
     const handleFocus = () => refreshWallet();
-    window.addEventListener('focus', handleFocus);
-    window.addEventListener('wallet:updated', handleFocus);
+    window.addEventListener("focus", handleFocus);
+    window.addEventListener("wallet:updated", handleFocus);
     return () => {
       clearTimeout(timer);
-      window.removeEventListener('focus', handleFocus);
-      window.removeEventListener('wallet:updated', handleFocus);
+      window.removeEventListener("focus", handleFocus);
+      window.removeEventListener("wallet:updated", handleFocus);
     };
   }, []);
-
 
   useEffect(() => {
     if (!authOpen) {
@@ -243,12 +281,15 @@ const App = () => {
       });
       if (token) {
         console.log("FCM Token:", token);
-        await fetch(`${import.meta.env.VITE_API_URL}/api/notifications/save-token`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          credentials: "include",
-          body: JSON.stringify({ token }),
-        });
+        await fetch(
+          `${import.meta.env.VITE_API_URL}/api/notifications/save-token`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            credentials: "include",
+            body: JSON.stringify({ token }),
+          },
+        );
       }
     } catch (err) {
       console.log("Notification token error:", err.message);
@@ -329,7 +370,9 @@ const App = () => {
     setSelectedCategory(category);
     setSearchQuery("");
     setTimeout(() => {
-      document.getElementById("products")?.scrollIntoView({ behavior: "smooth" });
+      document
+        .getElementById("products")
+        ?.scrollIntoView({ behavior: "smooth" });
     }, 100);
   };
 
@@ -348,7 +391,6 @@ const App = () => {
   if (window.location.pathname === "/privacy-policy") {
     return <PrivacyPolicy open={true} setOpen={() => {}} />;
   }
- 
 
   return (
     <>
@@ -374,18 +416,16 @@ const App = () => {
         setWalletOpen={setWalletOpen}
         walletBalance={walletBalance}
       />
+      <HomePage
+        addToCart={addToCart}
+        addToWishlist={addToWishlist}
+        isWishlisted={isWishlisted}
+        setActiveDepartment={setActiveDepartment}
+        setShowVTU={setShowVTU}
+        setWalletOpen={setWalletOpen}
+        walletBalance={walletBalance}
+      />
 
-            {activeDepartment === "home" && (
-        <HomePage
-          addToCart={addToCart}
-          addToWishlist={addToWishlist}
-          isWishlisted={isWishlisted}
-          setActiveDepartment={setActiveDepartment}
-          setShowVTU={setShowVTU}
-          setWalletOpen={setWalletOpen}
-        />
-      )}
-      
       {activeDepartment === "gadgets" && (
         <Products
           searchQuery={searchQuery}
@@ -395,7 +435,6 @@ const App = () => {
         />
       )}
       {activeDepartment === "fashion" && <FashionPage {...sharedProps} />}
-      
 
       <Footer
         setPrivacyOpen={setPrivacyOpen}
