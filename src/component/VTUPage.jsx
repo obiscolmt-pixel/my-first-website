@@ -5,6 +5,34 @@ import ElectricityReceipt from "./ElectricityReceipt";
 const API_BASE =
   import.meta.env.VITE_API_URL || "https://obisco-gadgets-backend.onrender.com";
 
+// Every purchase goes through here: sends the login token (wallet) and the
+// verified Paystack reference (card). The server checks both before paying VTpass.
+const vtuPost = async (path, body, paystackRef) => {
+  const token = localStorage.getItem("token");
+  const res = await fetch(`${API_BASE}/api/vtu/${path}`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...(token && token !== "null" ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: JSON.stringify({ ...body, ...(paystackRef ? { paystackRef } : {}) }),
+  });
+  const out = await res.json();
+  return { ...out, _ref: paystackRef || "" };
+};
+
+const failText = (data) => {
+  const base =
+    data?.response_description ||
+    (typeof data?.error === "string" ? data.error : "") ||
+    "Transaction failed.";
+  return data?._ref
+    ? `${base} Your card was charged. Contact support on WhatsApp +234 904 986 3067 with ref ${data._ref}.`
+    : base;
+};
+
+const notifyWalletUpdate = () => window.dispatchEvent(new Event("wallet:updated"));
+
 const NETWORKS = [
   { id: "mtn", name: "MTN", bg: "bg-yellow-400", text: "text-black" },
   { id: "airtel", name: "Airtel", bg: "bg-red-500", text: "text-white" },
@@ -253,11 +281,16 @@ export default function VTUPage({ onClose }) {
   useEffect(() => { setResult(null); setError(""); }, [screen]);
 
   useEffect(() => {
-    const token = localStorage.getItem("token");
-    if (token) {
-      fetch(`${API_BASE}/api/wallet`, { headers: { Authorization: `Bearer ${token}` } })
-        .then((r) => r.json()).then((d) => setWalletBalance(d.balance || 0)).catch(() => {});
-    }
+    const loadWallet = () => {
+      const token = localStorage.getItem("token");
+      if (token && token !== "null") {
+        fetch(`${API_BASE}/api/wallet`, { headers: { Authorization: `Bearer ${token}` } })
+          .then((r) => r.json()).then((d) => { if (d.balance !== undefined) setWalletBalance(d.balance); }).catch(() => {});
+      }
+    };
+    loadWallet();
+    window.addEventListener("focus", loadWallet);
+    return () => window.removeEventListener("focus", loadWallet);
   }, []);
 
   useEffect(() => {
@@ -364,13 +397,8 @@ export default function VTUPage({ onClose }) {
     if (!airtimeAmount || Number(airtimeAmount) < 50) return setError("Minimum airtime is ₦50");
     const amount = Number(airtimeAmount);
     const user = getUser();
-    const doRequest = async () => {
-      const res = await fetch(`${API_BASE}/api/vtu/airtime`, {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ network: airtimeNetwork, phone: airtimePhone, amount, ...(vtuPaymentMethod === "wallet" ? { userId: user._id || user.id, paymentMethod: "wallet" } : {}) }),
-      });
-      return res.json();
-    };
+    const doRequest = (ref) =>
+      vtuPost("airtime", { network: airtimeNetwork, phone: airtimePhone, amount, ...(vtuPaymentMethod === "wallet" ? { paymentMethod: "wallet" } : {}) }, ref);
     if (vtuPaymentMethod === "wallet") {
       if (!user?._id && !user?.id) return setError("Please log in to pay with wallet");
       if (walletBalance < amount) return setError(`Insufficient balance. You have ₦${walletBalance.toLocaleString()}`);
@@ -380,9 +408,9 @@ export default function VTUPage({ onClose }) {
         if (data.code === "000" || data.response_description === "TRANSACTION SUCCESSFUL") {
           saveBeneficiary("airtime", airtimePhone, airtimeNetwork);
           setResult({ success: true, message: `✅ ₦${amount.toLocaleString()} airtime sent to ${airtimePhone} successfully!`, data });
-          setWalletBalance((prev) => prev - amount);
+          setWalletBalance((prev) => prev - amount); notifyWalletUpdate();
           setAirtimePhone(""); setAirtimeAmount(""); setAirtimeNetwork(""); setDetectedAirtimeNetwork(null);
-        } else setError(data.response_description || "Transaction failed.");
+        } else setError(failText(data));
       } catch { setError("Network error. Please try again."); }
       finally { setLoading(false); }
       return;
@@ -390,15 +418,15 @@ export default function VTUPage({ onClose }) {
     const email = getUserEmail();
     if (!email) { setShowEmailInput(true); setPendingAction("airtime"); setPendingAmount(amount); return; }
     setLoading(true); setError("");
-    initiatePaystackPayment(amount, email, async () => {
+    initiatePaystackPayment(amount, email, async (r) => {
       try {
-        const data = await doRequest();
+        const data = await doRequest(r.reference);
         if (data.code === "000" || data.response_description === "TRANSACTION SUCCESSFUL") {
           saveBeneficiary("airtime", airtimePhone, airtimeNetwork);
           setResult({ success: true, message: `✅ ₦${amount.toLocaleString()} airtime sent to ${airtimePhone} successfully!`, data });
           setAirtimePhone(""); setAirtimeAmount(""); setAirtimeNetwork(""); setDetectedAirtimeNetwork(null);
-        } else setError(data.response_description || "Transaction failed.");
-      } catch { setError("Network error. Please try again."); }
+        } else setError(failText(data));
+      } catch { setError(`Network error after payment. Your card was charged. Contact support on WhatsApp +234 904 986 3067 with ref ${r.reference}.`); }
       finally { setLoading(false); }
     });
   };
@@ -409,13 +437,8 @@ export default function VTUPage({ onClose }) {
     if (!selectedPlan) return setError("Please select a data plan");
     const amount = Number(selectedPlan.variation_amount);
     const user = getUser();
-    const doRequest = async () => {
-      const res = await fetch(`${API_BASE}/api/vtu/data`, {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ network: dataNetwork, phone: dataPhone, variationCode: selectedPlan.variation_code, amount, ...(vtuPaymentMethod === "wallet" ? { userId: user._id || user.id, paymentMethod: "wallet" } : {}) }),
-      });
-      return res.json();
-    };
+    const doRequest = (ref) =>
+      vtuPost("data", { network: dataNetwork, phone: dataPhone, variationCode: selectedPlan.variation_code, ...(vtuPaymentMethod === "wallet" ? { paymentMethod: "wallet" } : {}) }, ref);
     if (vtuPaymentMethod === "wallet") {
       if (!user?._id && !user?.id) return setError("Please log in to pay with wallet");
       if (walletBalance < amount) return setError(`Insufficient balance. You have ₦${walletBalance.toLocaleString()}`);
@@ -425,9 +448,9 @@ export default function VTUPage({ onClose }) {
         if (data.code === "000" || data.response_description === "TRANSACTION SUCCESSFUL") {
           saveBeneficiary("data", dataPhone, dataNetwork);
           setResult({ success: true, message: `✅ ${selectedPlan.name} sent to ${dataPhone} successfully!`, data });
-          setWalletBalance((prev) => prev - amount);
+          setWalletBalance((prev) => prev - amount); notifyWalletUpdate();
           setDataPhone(""); setDataNetwork(""); setSelectedPlan(null); setDetectedDataNetwork(null);
-        } else setError(data.response_description || "Transaction failed.");
+        } else setError(failText(data));
       } catch { setError("Network error. Please try again."); }
       finally { setLoading(false); }
       return;
@@ -435,15 +458,15 @@ export default function VTUPage({ onClose }) {
     const email = getUserEmail();
     if (!email) { setShowEmailInput(true); setPendingAction("data"); setPendingAmount(amount); return; }
     setLoading(true); setError("");
-    initiatePaystackPayment(amount, email, async () => {
+    initiatePaystackPayment(amount, email, async (r) => {
       try {
-        const data = await doRequest();
+        const data = await doRequest(r.reference);
         if (data.code === "000" || data.response_description === "TRANSACTION SUCCESSFUL") {
           saveBeneficiary("data", dataPhone, dataNetwork);
           setResult({ success: true, message: `✅ ${selectedPlan.name} sent to ${dataPhone} successfully!`, data });
           setDataPhone(""); setDataNetwork(""); setSelectedPlan(null); setDetectedDataNetwork(null);
-        } else setError(data.response_description || "Transaction failed.");
-      } catch { setError("Network error. Please try again."); }
+        } else setError(failText(data));
+      } catch { setError(`Network error after payment. Your card was charged. Contact support on WhatsApp +234 904 986 3067 with ref ${r.reference}.`); }
       finally { setLoading(false); }
     });
   };
@@ -461,18 +484,14 @@ export default function VTUPage({ onClose }) {
       if (walletBalance < amount) return setError(`Insufficient balance. You have ₦${walletBalance.toLocaleString()}`);
       setLoading(true); setError("");
       try {
-        const res = await fetch(`${API_BASE}/api/vtu/electricity`, {
-          method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ disco, meterNumber, meterType, amount, phone: elecPhone, userId: user._id || user.id, paymentMethod: "wallet" }),
-        });
-        const data = await res.json();
+        const data = await vtuPost("electricity", { disco, meterNumber, meterType, amount, phone: elecPhone, paymentMethod: "wallet" });
         if (data.code === "000" || data.response_description === "TRANSACTION SUCCESSFUL") {
           const token = data.token || data.content?.transactions?.token || "";
           const units = data.units || "";
           saveElecBeneficiary(meterNumber, disco, meterType, meterName);
           setResult({ success: true, message: `✅ Electricity payment successful!${token ? ` Token: ${token}` : ""}${units ? ` (${units})` : ""}`, data });
-          setWalletBalance((prev) => prev - amount);
-        } else setError(data.response_description || "Transaction failed.");
+          setWalletBalance((prev) => prev - amount); notifyWalletUpdate();
+        } else setError(failText(data));
       } catch { setError("Network error. Please try again."); }
       finally { setLoading(false); }
       return;
@@ -480,20 +499,16 @@ export default function VTUPage({ onClose }) {
     const email = getUserEmail();
     if (!email) { setShowEmailInput(true); setPendingAction("electricity"); setPendingAmount(amount); return; }
     setLoading(true); setError("");
-    initiatePaystackPayment(amount, email, async () => {
+    initiatePaystackPayment(amount, email, async (r) => {
       try {
-        const res = await fetch(`${API_BASE}/api/vtu/electricity`, {
-          method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ disco, meterNumber, meterType, amount: elecAmount, phone: elecPhone }),
-        });
-        const data = await res.json();
+        const data = await vtuPost("electricity", { disco, meterNumber, meterType, amount, phone: elecPhone }, r.reference);
         if (data.code === "000" || data.response_description === "TRANSACTION SUCCESSFUL") {
           const token = data.token || data.content?.transactions?.token || "";
           const units = data.units || "";
           saveElecBeneficiary(meterNumber, disco, meterType, meterName);
           setResult({ success: true, message: `✅ Electricity payment successful!${token ? ` Token: ${token}` : ""}${units ? ` (${units})` : ""}`, data });
-        } else setError(data.response_description || "Transaction failed.");
-      } catch { setError("Network error. Please try again."); }
+        } else setError(failText(data));
+      } catch { setError(`Network error after payment. Your card was charged. Contact support on WhatsApp +234 904 986 3067 with ref ${r.reference}.`); }
       finally { setLoading(false); }
     });
   };
@@ -512,15 +527,11 @@ export default function VTUPage({ onClose }) {
       if (walletBalance < amount) return setError(`Insufficient balance. You have ₦${walletBalance.toLocaleString()}`);
       setLoading(true); setError("");
       try {
-        const res = await fetch(`${API_BASE}/api/vtu/cable`, {
-          method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ provider: cableProvider, smartCardNumber: smartCard, variationCode: selectedCablePlan, amount, phone: cablePhone, userId: user._id || user.id, paymentMethod: "wallet" }),
-        });
-        const data = await res.json();
+        const data = await vtuPost("cable", { provider: cableProvider, smartCardNumber: smartCard, variationCode: selectedCablePlan, phone: cablePhone, paymentMethod: "wallet" });
         if (data.code === "000" || data.response_description === "TRANSACTION SUCCESSFUL") {
           setResult({ success: true, message: `✅ ${plan?.name} activated successfully!`, data });
-          setWalletBalance((prev) => prev - amount);
-        } else setError(data.response_description || "Transaction failed.");
+          setWalletBalance((prev) => prev - amount); notifyWalletUpdate();
+        } else setError(failText(data));
       } catch { setError("Network error. Please try again."); }
       finally { setLoading(false); }
       return;
@@ -528,17 +539,13 @@ export default function VTUPage({ onClose }) {
     const email = getUserEmail();
     if (!email) { setShowEmailInput(true); setPendingAction("cable"); setPendingAmount(amount); return; }
     setLoading(true); setError("");
-    initiatePaystackPayment(amount, email, async () => {
+    initiatePaystackPayment(amount, email, async (r) => {
       try {
-        const res = await fetch(`${API_BASE}/api/vtu/cable`, {
-          method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ provider: cableProvider, smartCardNumber: smartCard, variationCode: selectedCablePlan, amount: plan?.variation_amount, phone: cablePhone }),
-        });
-        const data = await res.json();
+        const data = await vtuPost("cable", { provider: cableProvider, smartCardNumber: smartCard, variationCode: selectedCablePlan, phone: cablePhone }, r.reference);
         if (data.code === "000" || data.response_description === "TRANSACTION SUCCESSFUL") {
           setResult({ success: true, message: `✅ ${plan?.name} activated successfully!`, data });
-        } else setError(data.response_description || "Transaction failed.");
-      } catch { setError("Network error. Please try again."); }
+        } else setError(failText(data));
+      } catch { setError(`Network error after payment. Your card was charged. Contact support on WhatsApp +234 904 986 3067 with ref ${r.reference}.`); }
       finally { setLoading(false); }
     });
   };
@@ -546,37 +553,38 @@ export default function VTUPage({ onClose }) {
   const handleEmailSubmit = () => {
     if (!customerEmail || !customerEmail.includes("@")) return setError("Please enter a valid email");
     setShowEmailInput(false); setLoading(true); setError("");
-    initiatePaystackPayment(pendingAmount, customerEmail, async () => {
-      if (pendingAction === "airtime") {
-        const res = await fetch(`${API_BASE}/api/vtu/airtime`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ network: airtimeNetwork, phone: airtimePhone, amount: airtimeAmount }) });
-        const data = await res.json();
-        if (data.code === "000" || data.response_description === "TRANSACTION SUCCESSFUL") { saveBeneficiary("airtime", airtimePhone, airtimeNetwork); setResult({ success: true, message: `✅ ₦${Number(airtimeAmount).toLocaleString()} airtime sent!`, data }); }
-        else setError(data.response_description || "Transaction failed.");
+    initiatePaystackPayment(pendingAmount, customerEmail, async (r) => {
+      try {
+        if (pendingAction === "airtime") {
+          const data = await vtuPost("airtime", { network: airtimeNetwork, phone: airtimePhone, amount: Number(airtimeAmount) }, r.reference);
+          if (data.code === "000" || data.response_description === "TRANSACTION SUCCESSFUL") { saveBeneficiary("airtime", airtimePhone, airtimeNetwork); setResult({ success: true, message: `✅ ₦${Number(airtimeAmount).toLocaleString()} airtime sent!`, data }); }
+          else setError(failText(data));
+        }
+        if (pendingAction === "data" && selectedPlan) {
+          const data = await vtuPost("data", { network: dataNetwork, phone: dataPhone, variationCode: selectedPlan.variation_code }, r.reference);
+          if (data.code === "000" || data.response_description === "TRANSACTION SUCCESSFUL") { saveBeneficiary("data", dataPhone, dataNetwork); setResult({ success: true, message: `✅ ${selectedPlan.name} sent!`, data }); }
+          else setError(failText(data));
+        }
+        if (pendingAction === "electricity") {
+          const data = await vtuPost("electricity", { disco, meterNumber, meterType, amount: Number(elecAmount), phone: elecPhone }, r.reference);
+          if (data.code === "000" || data.response_description === "TRANSACTION SUCCESSFUL") {
+            const token = data.token || data.content?.transactions?.token || "";
+            const units = data.units || "";
+            saveElecBeneficiary(meterNumber, disco, meterType, meterName);
+            setResult({ success: true, message: `✅ Electricity payment successful!${token ? ` Token: ${token}` : ""}${units ? ` (${units})` : ""}`, data });
+          } else setError(failText(data));
+        }
+        if (pendingAction === "cable") {
+          const plan = cablePlans.find((p) => p.variation_code === selectedCablePlan);
+          const data = await vtuPost("cable", { provider: cableProvider, smartCardNumber: smartCard, variationCode: selectedCablePlan, phone: cablePhone }, r.reference);
+          if (data.code === "000" || data.response_description === "TRANSACTION SUCCESSFUL") { setResult({ success: true, message: `✅ ${plan?.name} activated!`, data }); }
+          else setError(failText(data));
+        }
+      } catch {
+        setError(`Network error after payment. Your card was charged. Contact support on WhatsApp +234 904 986 3067 with ref ${r.reference}.`);
+      } finally {
+        setLoading(false);
       }
-      if (pendingAction === "data" && selectedPlan) {
-        const res = await fetch(`${API_BASE}/api/vtu/data`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ network: dataNetwork, phone: dataPhone, variationCode: selectedPlan.variation_code, amount: selectedPlan.variation_amount }) });
-        const data = await res.json();
-        if (data.code === "000" || data.response_description === "TRANSACTION SUCCESSFUL") { saveBeneficiary("data", dataPhone, dataNetwork); setResult({ success: true, message: `✅ ${selectedPlan.name} sent!`, data }); }
-        else setError(data.response_description || "Transaction failed.");
-      }
-      if (pendingAction === "electricity") {
-        const res = await fetch(`${API_BASE}/api/vtu/electricity`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ disco, meterNumber, meterType, amount: elecAmount, phone: elecPhone }) });
-        const data = await res.json();
-        if (data.code === "000" || data.response_description === "TRANSACTION SUCCESSFUL") {
-          const token = data.token || data.content?.transactions?.token || "";
-          const units = data.units || "";
-          saveElecBeneficiary(meterNumber, disco, meterType, meterName);
-          setResult({ success: true, message: `✅ Electricity payment successful!${token ? ` Token: ${token}` : ""}${units ? ` (${units})` : ""}`, data });
-        } else setError(data.response_description || "Transaction failed.");
-      }
-      if (pendingAction === "cable") {
-        const plan = cablePlans.find((p) => p.variation_code === selectedCablePlan);
-        const res = await fetch(`${API_BASE}/api/vtu/cable`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ provider: cableProvider, smartCardNumber: smartCard, variationCode: selectedCablePlan, amount: plan?.variation_amount, phone: cablePhone }) });
-        const data = await res.json();
-        if (data.code === "000" || data.response_description === "TRANSACTION SUCCESSFUL") { setResult({ success: true, message: `✅ ${plan?.name} activated!`, data }); }
-        else setError(data.response_description || "Transaction failed.");
-      }
-      setLoading(false);
     });
   };
 
