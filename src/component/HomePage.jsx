@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { getWallet } from "../api/api.js";
 
 const LIBRARY_URL = "https://obisco-library.netlify.app";
-const WHATSAPP_URL = "https://wa.me/2349049863067";
+const WHATSAPP_URL = "https://wa.me/2348145674093";
 
 const Icon = ({ children, size = 40, stroke = 2 }) => (
   <svg

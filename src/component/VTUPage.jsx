@@ -1,6 +1,5 @@
 import { useState, useEffect } from "react";
-import { PDFDownloadLink } from "@react-pdf/renderer";
-import ElectricityReceipt from "./ElectricityReceipt";
+import { downloadReceipt, shareReceipt, canShareFiles } from "./receipt";
 
 const API_BASE =
   import.meta.env.VITE_API_URL || "https://obisco-gadgets-backend.onrender.com";
@@ -27,7 +26,7 @@ const failText = (data) => {
     (typeof data?.error === "string" ? data.error : "") ||
     "Transaction failed.";
   return data?._ref
-    ? `${base} Your card was charged. Contact support on WhatsApp +234 904 986 3067 with ref ${data._ref}.`
+    ? `${base} Your card was charged. Contact support on WhatsApp +234 814 567 4093 with ref ${data._ref}.`
     : base;
 };
 
@@ -421,7 +420,7 @@ export default function VTUPage({ onClose }) {
         const data = await doRequest();
         if (data.code === "000" || data.response_description === "TRANSACTION SUCCESSFUL") {
           saveBeneficiary("airtime", airtimePhone, airtimeNetwork);
-          setResult({ success: true, message: `✅ ₦${amount.toLocaleString()} airtime sent to ${airtimePhone} successfully!`, data });
+          setResult({ success: true, message: `✅ ₦${amount.toLocaleString()} airtime sent to ${airtimePhone} successfully!`, data, receipt: mkReceipt("airtime", data) });
           setWalletBalance((prev) => prev - amount); notifyWalletUpdate();
           setAirtimePhone(""); setAirtimeAmount(""); setAirtimeNetwork(""); setDetectedAirtimeNetwork(null);
         } else setError(failText(data));
@@ -437,10 +436,10 @@ export default function VTUPage({ onClose }) {
         const data = await doRequest(r.reference);
         if (data.code === "000" || data.response_description === "TRANSACTION SUCCESSFUL") {
           saveBeneficiary("airtime", airtimePhone, airtimeNetwork);
-          setResult({ success: true, message: `✅ ₦${amount.toLocaleString()} airtime sent to ${airtimePhone} successfully!`, data });
+          setResult({ success: true, message: `✅ ₦${amount.toLocaleString()} airtime sent to ${airtimePhone} successfully!`, data, receipt: mkReceipt("airtime", data) });
           setAirtimePhone(""); setAirtimeAmount(""); setAirtimeNetwork(""); setDetectedAirtimeNetwork(null);
         } else setError(failText(data));
-      } catch { setError(`Network error after payment. Your card was charged. Contact support on WhatsApp +234 904 986 3067 with ref ${r.reference}.`); }
+      } catch { setError(`Network error after payment. Your card was charged. Contact support on WhatsApp +234 814 567 4093 with ref ${r.reference}.`); }
       finally { setLoading(false); }
     });
   };
@@ -461,7 +460,7 @@ export default function VTUPage({ onClose }) {
         const data = await doRequest();
         if (data.code === "000" || data.response_description === "TRANSACTION SUCCESSFUL") {
           saveBeneficiary("data", dataPhone, dataNetwork);
-          setResult({ success: true, message: `✅ ${selectedPlan.name} sent to ${dataPhone} successfully!`, data });
+          setResult({ success: true, message: `✅ ${selectedPlan.name} sent to ${dataPhone} successfully!`, data, receipt: mkReceipt("data", data) });
           setWalletBalance((prev) => prev - amount); notifyWalletUpdate();
           setDataPhone(""); setDataNetwork(""); setSelectedPlan(null); setDetectedDataNetwork(null);
         } else setError(failText(data));
@@ -477,10 +476,10 @@ export default function VTUPage({ onClose }) {
         const data = await doRequest(r.reference);
         if (data.code === "000" || data.response_description === "TRANSACTION SUCCESSFUL") {
           saveBeneficiary("data", dataPhone, dataNetwork);
-          setResult({ success: true, message: `✅ ${selectedPlan.name} sent to ${dataPhone} successfully!`, data });
+          setResult({ success: true, message: `✅ ${selectedPlan.name} sent to ${dataPhone} successfully!`, data, receipt: mkReceipt("data", data) });
           setDataPhone(""); setDataNetwork(""); setSelectedPlan(null); setDetectedDataNetwork(null);
         } else setError(failText(data));
-      } catch { setError(`Network error after payment. Your card was charged. Contact support on WhatsApp +234 904 986 3067 with ref ${r.reference}.`); }
+      } catch { setError(`Network error after payment. Your card was charged. Contact support on WhatsApp +234 814 567 4093 with ref ${r.reference}.`); }
       finally { setLoading(false); }
     });
   };
@@ -503,7 +502,7 @@ export default function VTUPage({ onClose }) {
           const token = data.token || data.content?.transactions?.token || "";
           const units = data.units || "";
           saveElecBeneficiary(meterNumber, disco, meterType, meterName);
-          setResult({ success: true, message: `✅ Electricity payment successful!${token ? ` Token: ${token}` : ""}${units ? ` (${units})` : ""}`, data });
+          setResult({ success: true, message: `✅ Electricity payment successful!${token ? ` Token: ${token}` : ""}${units ? ` (${units})` : ""}`, data, receipt: mkReceipt("electricity", data) });
           setWalletBalance((prev) => prev - amount); notifyWalletUpdate();
         } else setError(failText(data));
       } catch { setError("Network error. Please try again."); }
@@ -520,9 +519,9 @@ export default function VTUPage({ onClose }) {
           const token = data.token || data.content?.transactions?.token || "";
           const units = data.units || "";
           saveElecBeneficiary(meterNumber, disco, meterType, meterName);
-          setResult({ success: true, message: `✅ Electricity payment successful!${token ? ` Token: ${token}` : ""}${units ? ` (${units})` : ""}`, data });
+          setResult({ success: true, message: `✅ Electricity payment successful!${token ? ` Token: ${token}` : ""}${units ? ` (${units})` : ""}`, data, receipt: mkReceipt("electricity", data) });
         } else setError(failText(data));
-      } catch { setError(`Network error after payment. Your card was charged. Contact support on WhatsApp +234 904 986 3067 with ref ${r.reference}.`); }
+      } catch { setError(`Network error after payment. Your card was charged. Contact support on WhatsApp +234 814 567 4093 with ref ${r.reference}.`); }
       finally { setLoading(false); }
     });
   };
@@ -543,7 +542,7 @@ export default function VTUPage({ onClose }) {
       try {
         const data = await vtuPost("cable", { provider: cableProvider, smartCardNumber: smartCard, variationCode: selectedCablePlan, phone: cablePhone, paymentMethod: "wallet" });
         if (data.code === "000" || data.response_description === "TRANSACTION SUCCESSFUL") {
-          setResult({ success: true, message: `✅ ${plan?.name} activated successfully!`, data });
+          setResult({ success: true, message: `✅ ${plan?.name} activated successfully!`, data, receipt: mkReceipt("cable", data) });
           setWalletBalance((prev) => prev - amount); notifyWalletUpdate();
         } else setError(failText(data));
       } catch { setError("Network error. Please try again."); }
@@ -557,9 +556,9 @@ export default function VTUPage({ onClose }) {
       try {
         const data = await vtuPost("cable", { provider: cableProvider, smartCardNumber: smartCard, variationCode: selectedCablePlan, phone: cablePhone }, r.reference);
         if (data.code === "000" || data.response_description === "TRANSACTION SUCCESSFUL") {
-          setResult({ success: true, message: `✅ ${plan?.name} activated successfully!`, data });
+          setResult({ success: true, message: `✅ ${plan?.name} activated successfully!`, data, receipt: mkReceipt("cable", data) });
         } else setError(failText(data));
-      } catch { setError(`Network error after payment. Your card was charged. Contact support on WhatsApp +234 904 986 3067 with ref ${r.reference}.`); }
+      } catch { setError(`Network error after payment. Your card was charged. Contact support on WhatsApp +234 814 567 4093 with ref ${r.reference}.`); }
       finally { setLoading(false); }
     });
   };
@@ -571,12 +570,12 @@ export default function VTUPage({ onClose }) {
       try {
         if (pendingAction === "airtime") {
           const data = await vtuPost("airtime", { network: airtimeNetwork, phone: airtimePhone, amount: Number(airtimeAmount) }, r.reference);
-          if (data.code === "000" || data.response_description === "TRANSACTION SUCCESSFUL") { saveBeneficiary("airtime", airtimePhone, airtimeNetwork); setResult({ success: true, message: `✅ ₦${Number(airtimeAmount).toLocaleString()} airtime sent!`, data }); }
+          if (data.code === "000" || data.response_description === "TRANSACTION SUCCESSFUL") { saveBeneficiary("airtime", airtimePhone, airtimeNetwork); setResult({ success: true, message: `✅ ₦${Number(airtimeAmount).toLocaleString()} airtime sent!`, data, receipt: mkReceipt("airtime", data) }); }
           else setError(failText(data));
         }
         if (pendingAction === "data" && selectedPlan) {
           const data = await vtuPost("data", { network: dataNetwork, phone: dataPhone, variationCode: selectedPlan.variation_code }, r.reference);
-          if (data.code === "000" || data.response_description === "TRANSACTION SUCCESSFUL") { saveBeneficiary("data", dataPhone, dataNetwork); setResult({ success: true, message: `✅ ${selectedPlan.name} sent!`, data }); }
+          if (data.code === "000" || data.response_description === "TRANSACTION SUCCESSFUL") { saveBeneficiary("data", dataPhone, dataNetwork); setResult({ success: true, message: `✅ ${selectedPlan.name} sent!`, data, receipt: mkReceipt("data", data) }); }
           else setError(failText(data));
         }
         if (pendingAction === "electricity") {
@@ -585,21 +584,60 @@ export default function VTUPage({ onClose }) {
             const token = data.token || data.content?.transactions?.token || "";
             const units = data.units || "";
             saveElecBeneficiary(meterNumber, disco, meterType, meterName);
-            setResult({ success: true, message: `✅ Electricity payment successful!${token ? ` Token: ${token}` : ""}${units ? ` (${units})` : ""}`, data });
+            setResult({ success: true, message: `✅ Electricity payment successful!${token ? ` Token: ${token}` : ""}${units ? ` (${units})` : ""}`, data, receipt: mkReceipt("electricity", data) });
           } else setError(failText(data));
         }
         if (pendingAction === "cable") {
           const plan = cablePlans.find((p) => p.variation_code === selectedCablePlan);
           const data = await vtuPost("cable", { provider: cableProvider, smartCardNumber: smartCard, variationCode: selectedCablePlan, phone: cablePhone }, r.reference);
-          if (data.code === "000" || data.response_description === "TRANSACTION SUCCESSFUL") { setResult({ success: true, message: `✅ ${plan?.name} activated!`, data }); }
+          if (data.code === "000" || data.response_description === "TRANSACTION SUCCESSFUL") { setResult({ success: true, message: `✅ ${plan?.name} activated!`, data, receipt: mkReceipt("cable", data) }); }
           else setError(failText(data));
         }
       } catch {
-        setError(`Network error after payment. Your card was charged. Contact support on WhatsApp +234 904 986 3067 with ref ${r.reference}.`);
+        setError(`Network error after payment. Your card was charged. Contact support on WhatsApp +234 814 567 4093 with ref ${r.reference}.`);
       } finally {
         setLoading(false);
       }
     });
+  };
+
+  // Builds the receipt from the current form values + VTpass response.
+  // Must be called BEFORE the form fields are cleared.
+  const mkReceipt = (kind, data) => {
+    const tx = data?.content?.transactions || {};
+    const ref = data?.requestId || tx.transactionId || "";
+    const method = vtuPaymentMethod === "wallet" ? "Obisco Wallet" : "Card (Paystack)";
+    const date = new Date().toLocaleString("en-NG", { dateStyle: "medium", timeStyle: "short" });
+    const base = { kind, date };
+    if (kind === "airtime") {
+      const net = NETWORKS.find((n) => n.id === airtimeNetwork)?.name || airtimeNetwork;
+      return { ...base, amount: Number(airtimeAmount), rows: [
+        { label: "Service", value: "Airtime Top-up" }, { label: "Network", value: net },
+        { label: "Phone number", value: airtimePhone }, { label: "Paid with", value: method },
+        { label: "Reference", value: ref }, { label: "Date", value: date } ] };
+    }
+    if (kind === "data") {
+      const net = DATA_NETWORKS.find((n) => n.id === dataNetwork)?.name || dataNetwork;
+      return { ...base, amount: Number(selectedPlan?.variation_amount), rows: [
+        { label: "Service", value: "Data Bundle" }, { label: "Network", value: net },
+        { label: "Plan", value: selectedPlan?.name }, { label: "Phone number", value: dataPhone },
+        { label: "Paid with", value: method }, { label: "Reference", value: ref }, { label: "Date", value: date } ] };
+    }
+    if (kind === "electricity") {
+      const token = data?.token || tx.token || data?.purchased_code || "";
+      const units = data?.units || tx.units || "";
+      return { ...base, amount: Number(elecAmount), token: String(token).replace(/^Token\s*:\s*/i, ""), rows: [
+        { label: "Service", value: "Electricity" }, { label: "Disco", value: DISCOS.find((d) => d.id === disco)?.name || disco },
+        { label: "Meter type", value: meterType }, { label: "Meter number", value: meterNumber },
+        { label: "Customer", value: meterName }, { label: "Units", value: units },
+        { label: "Paid with", value: method }, { label: "Reference", value: ref }, { label: "Date", value: date } ] };
+    }
+    const plan = cablePlans.find((p) => p.variation_code === selectedCablePlan);
+    return { ...base, amount: Number(plan?.variation_amount), rows: [
+      { label: "Service", value: "Cable TV" }, { label: "Provider", value: CABLE_PROVIDERS.find((c) => c.id === cableProvider)?.name || cableProvider },
+      { label: "Package", value: plan?.name }, { label: "Smart card", value: smartCard },
+      { label: "Customer", value: cardName }, { label: "Paid with", value: method },
+      { label: "Reference", value: ref }, { label: "Date", value: date } ] };
   };
 
   const quickAmounts = [100, 200, 500, 1000, 2000, 5000];
@@ -627,20 +665,23 @@ export default function VTUPage({ onClose }) {
     </div>
   );
 
-  const SuccessCard = ({ message, transactionId, data }) => (
+  const SuccessCard = ({ message, transactionId, data, receipt }) => (
     <div className="flex flex-col items-center justify-center py-12 px-6 text-center">
       <div className="w-20 h-20 bg-green-100 rounded-full flex items-center justify-center text-4xl mb-6">✅</div>
       <h2 className="text-xl font-black text-gray-800 mb-3">Payment Successful!</h2>
       <p className="text-gray-600 text-sm mb-2 leading-relaxed">{message}</p>
       {transactionId && <p className="text-xs text-gray-400 mb-6">Transaction ID: {transactionId}</p>}
-      {data?.token && (
-        <PDFDownloadLink document={<ElectricityReceipt data={data} />} fileName={`electricity_receipt_${Date.now()}.pdf`} style={{ width: "100%", marginBottom: "12px" }}>
-          {({ loading }) => (
-            <button className="w-full bg-gray-800 text-white py-4 rounded-2xl font-bold text-sm hover:bg-gray-900 transition">
-              {loading ? "⏳ Preparing receipt..." : "📄 Download Receipt"}
+      {receipt && (
+        <div className="w-full space-y-3 mb-3">
+          <button onClick={() => downloadReceipt(receipt)} className="w-full bg-gray-800 text-white py-4 rounded-2xl font-bold text-sm hover:bg-gray-900 transition">
+            📄 Download Receipt
+          </button>
+          {canShareFiles() && (
+            <button onClick={() => shareReceipt(receipt)} className="w-full border-2 border-gray-800 text-gray-800 py-3 rounded-2xl font-bold text-sm hover:bg-gray-50 transition">
+              📤 Share Receipt
             </button>
           )}
-        </PDFDownloadLink>
+        </div>
       )}
       <button onClick={() => { setResult(null); setScreen("home"); }} className="w-full bg-orange-500 text-white py-4 rounded-2xl font-bold text-sm hover:bg-orange-600 transition mb-3">Make Another Payment</button>
       <button onClick={onClose} className="w-full border border-gray-200 text-gray-600 py-4 rounded-2xl font-bold text-sm hover:bg-gray-50 transition">Back to Store</button>
@@ -730,7 +771,7 @@ export default function VTUPage({ onClose }) {
           <PageHeader title="📱 Buy Airtime" onBack={() => setScreen("home")} />
           <div className="flex-1 overflow-y-auto p-5 space-y-5">
             {result?.success ? (
-              <SuccessCard message={result.message} transactionId={result.data?.content?.transactions?.transactionId} data={result.data} />
+              <SuccessCard message={result.message} transactionId={result.data?.content?.transactions?.transactionId} data={result.data} receipt={result.receipt} />
             ) : (
               <>
                 <div>
@@ -777,7 +818,7 @@ export default function VTUPage({ onClose }) {
           <PageHeader title="🌐 Buy Data" onBack={() => setScreen("home")} />
           <div className="flex-1 overflow-y-auto p-5 space-y-5">
             {result?.success ? (
-              <SuccessCard message={result.message} transactionId={result.data?.content?.transactions?.transactionId} data={result.data} />
+              <SuccessCard message={result.message} transactionId={result.data?.content?.transactions?.transactionId} data={result.data} receipt={result.receipt} />
             ) : (
               <>
                 <div>
@@ -866,7 +907,7 @@ export default function VTUPage({ onClose }) {
           <PageHeader title="⚡ Pay Electricity" onBack={() => setScreen("home")} />
           <div className="flex-1 overflow-y-auto p-5 space-y-5">
             {result?.success ? (
-              <SuccessCard message={result.message} transactionId={result.data?.content?.transactions?.transactionId} data={result.data} />
+              <SuccessCard message={result.message} transactionId={result.data?.content?.transactions?.transactionId} data={result.data} receipt={result.receipt} />
             ) : (
               <>
                 {getElecBeneficiaries().length > 0 && (
@@ -944,7 +985,7 @@ export default function VTUPage({ onClose }) {
           <PageHeader title="📺 Cable TV" onBack={() => setScreen("home")} />
           <div className="flex-1 overflow-y-auto p-5 space-y-5">
             {result?.success ? (
-              <SuccessCard message={result.message} transactionId={result.data?.content?.transactions?.transactionId} data={result.data} />
+              <SuccessCard message={result.message} transactionId={result.data?.content?.transactions?.transactionId} data={result.data} receipt={result.receipt} />
             ) : (
               <>
                 <div>

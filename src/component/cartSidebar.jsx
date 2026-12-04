@@ -255,7 +255,7 @@ const CartSidebar = ({
                     `💰 Total: ₦${totalAmountSnapshot.toLocaleString()}\n` +
                     `💳 Payment: ${paymentMethod === "wallet" ? "Wallet ✅" : "Paystack Card ✅"}\n\n` +
                     `Thank you! 🙏`;
-                  window.open(`https://wa.me/2349049863067?text=${encodeURIComponent(message)}`, "_blank");
+                  window.open(`https://wa.me/2348145674093?text=${encodeURIComponent(message)}`, "_blank");
                 }}
                 className="mt-2 w-full flex items-center justify-center gap-2 bg-green-500 hover:bg-green-600 text-white px-8 py-3 rounded-full font-bold transition text-sm"
               >
