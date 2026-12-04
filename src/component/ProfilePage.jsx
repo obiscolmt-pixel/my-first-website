@@ -4,6 +4,8 @@ import { TbTruckDelivery } from 'react-icons/tb'
 import { MdFavorite } from 'react-icons/md'
 import { FaSignOutAlt, FaUser, FaLock, FaPhone, FaEnvelope } from 'react-icons/fa'
 import { getUserOrders } from '../api/api.js'
+import SetPinModal from './SetPinModal'
+import { hasLock, hasBiometric, verifyPin, removeLock, disableBiometric, getCurrentUserId } from './appLock'
 
 const BASE_URL = 'https://obisco-gadgets-backend.onrender.com/api'
 
@@ -29,6 +31,15 @@ const ProfilePage = ({ profileOpen, setProfileOpen, wishlist = [] }) => {
   const [orders, setOrders] = useState([])
   const [ordersLoading, setOrdersLoading] = useState(false)
   const [selectedOrder, setSelectedOrder] = useState(null)
+
+  // App lock
+  const [showSetPin, setShowSetPin] = useState(false)
+  const [showTurnOff, setShowTurnOff] = useState(false)
+  const [turnOffPin, setTurnOffPin] = useState('')
+  const [turnOffError, setTurnOffError] = useState('')
+  const [, setLockTick] = useState(0)
+  const lockOn = hasLock()
+  const bioOn = hasBiometric()
 
   // Edit profile
   const [editing, setEditing] = useState(false)
@@ -148,7 +159,17 @@ const ProfilePage = ({ profileOpen, setProfileOpen, wishlist = [] }) => {
     }
   }
 
+  const handleTurnOffLock = async () => {
+    setTurnOffError('')
+    if (!(await verifyPin(turnOffPin))) return setTurnOffError('Wrong PIN')
+    removeLock()
+    setShowTurnOff(false)
+    setTurnOffPin('')
+    setLockTick(t => t + 1)
+  }
+
   const handleSignOut = () => {
+    removeLock(getCurrentUserId())
     localStorage.removeItem('user')
     localStorage.removeItem('token')
     window.location.reload()
@@ -175,6 +196,14 @@ const ProfilePage = ({ profileOpen, setProfileOpen, wishlist = [] }) => {
   return (
     <>
       <div className="bg-black/60 fixed inset-0 z-40" onClick={handleClose} />
+
+      {showSetPin && (
+        <SetPinModal
+          title={lockOn ? "Change app PIN" : "Set an app PIN"}
+          onDone={() => { setShowSetPin(false); setLockTick(t => t + 1) }}
+          onCancel={() => setShowSetPin(false)}
+        />
+      )}
 
       <div className="fixed top-0 right-0 w-full sm:w-[480px] h-screen bg-white z-50 flex flex-col shadow-2xl">
 
@@ -528,6 +557,87 @@ const ProfilePage = ({ profileOpen, setProfileOpen, wishlist = [] }) => {
                     ) : '🔑 Change Password'}
                   </button>
                 </div>
+              </div>
+
+              {/* App Lock */}
+              <div className="bg-gray-50 rounded-2xl p-4 border mt-4">
+                <div className="flex items-center justify-between mb-1">
+                  <h3 className="font-black text-gray-800">🔒 App Lock</h3>
+                  <span className={`text-xs px-2 py-0.5 rounded-full font-semibold ${lockOn ? 'bg-green-100 text-green-700' : 'bg-gray-200 text-gray-600'}`}>
+                    {lockOn ? 'On' : 'Off'}
+                  </span>
+                </div>
+                <p className="text-xs text-gray-600 mb-3">
+                  {lockOn
+                    ? `Asks for your PIN${bioOn ? ' or fingerprint / face' : ''} when you open the app.`
+                    : 'Ask for a 4-digit PIN every time you open the app.'}
+                </p>
+
+                {!lockOn && (
+                  <button
+                    onClick={() => setShowSetPin(true)}
+                    className="w-full bg-orange-700 hover:bg-orange-800 text-white font-bold py-3 rounded-full transition text-sm"
+                  >
+                    Turn on app lock
+                  </button>
+                )}
+
+                {lockOn && !showTurnOff && (
+                  <div className="flex flex-col gap-2">
+                    <button
+                      onClick={() => setShowSetPin(true)}
+                      className="w-full border border-gray-300 text-gray-700 font-bold py-3 rounded-full text-sm hover:bg-white"
+                    >
+                      Change PIN
+                    </button>
+                    {bioOn && (
+                      <button
+                        onClick={() => { disableBiometric(); setLockTick(t => t + 1) }}
+                        className="w-full border border-gray-300 text-gray-700 font-bold py-3 rounded-full text-sm hover:bg-white"
+                      >
+                        Turn off fingerprint / face
+                      </button>
+                    )}
+                    <button
+                      onClick={() => setShowTurnOff(true)}
+                      className="w-full bg-red-50 text-red-700 border border-red-200 font-bold py-3 rounded-full text-sm"
+                    >
+                      Turn off app lock
+                    </button>
+                  </div>
+                )}
+
+                {lockOn && showTurnOff && (
+                  <div className="flex flex-col gap-2">
+                    <label htmlFor="turnoff-pin" className="text-xs font-bold text-gray-600">
+                      Enter your PIN to turn it off
+                    </label>
+                    <input
+                      id="turnoff-pin"
+                      type="password"
+                      inputMode="numeric"
+                      value={turnOffPin}
+                      onChange={e => setTurnOffPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                      placeholder="••••"
+                      className="w-full border rounded-xl px-4 py-2.5 text-center text-lg tracking-[0.5em] focus:outline-none focus:border-orange-500"
+                    />
+                    {turnOffError && <p className="text-xs font-semibold text-red-700">{turnOffError}</p>}
+                    <div className="flex gap-2">
+                      <button
+                        onClick={() => { setShowTurnOff(false); setTurnOffPin(''); setTurnOffError('') }}
+                        className="flex-1 border border-gray-300 text-gray-700 font-bold py-2.5 rounded-full text-sm"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        onClick={handleTurnOffLock}
+                        className="flex-1 bg-red-700 text-white font-bold py-2.5 rounded-full text-sm"
+                      >
+                        Turn off
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* Account Info */}

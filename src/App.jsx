@@ -27,6 +27,9 @@ import ShippingPolicy from "./component/ShippingPolicy";
 import { getWallet } from "./api/api.js";
 import HomePage from "./component/HomePage";
 import DeleteAccount from "./component/DeleteAccount";
+import LockScreen from "./component/LockScreen";
+import SetPinModal from "./component/SetPinModal";
+import { hasLock, getCurrentUserId, LOCK_AFTER_MS } from "./component/appLock";
 
 // ── Onboarding Component ──
 const Onboarding = ({ onDone }) => {
@@ -61,21 +64,9 @@ const Onboarding = ({ onDone }) => {
           <img
             src="/icons/icon-512.png"
             alt="Obisco Store"
-            style={{
-              width: 120,
-              height: 120,
-              borderRadius: 24,
-              marginBottom: 24,
-            }}
+            style={{ width: 120, height: 120, borderRadius: 24, marginBottom: 24 }}
           />
-          <h1
-            style={{
-              color: "#f97316",
-              fontSize: 32,
-              fontWeight: 900,
-              margin: 0,
-            }}
-          >
+          <h1 style={{ color: "#f97316", fontSize: 32, fontWeight: 900, margin: 0 }}>
             Obisco Store
           </h1>
           <p style={{ color: "#9ca3af", fontSize: 15, marginTop: 8 }}>
@@ -84,15 +75,9 @@ const Onboarding = ({ onDone }) => {
           <button
             onClick={() => setStep(1)}
             style={{
-              marginTop: 40,
-              backgroundColor: "#f97316",
-              color: "white",
-              border: "none",
-              borderRadius: 50,
-              padding: "14px 40px",
-              fontSize: 16,
-              fontWeight: 700,
-              cursor: "pointer",
+              marginTop: 40, backgroundColor: "#f97316", color: "white",
+              border: "none", borderRadius: 50, padding: "14px 40px",
+              fontSize: 16, fontWeight: 700, cursor: "pointer",
             }}
           >
             Get Started
@@ -103,35 +88,18 @@ const Onboarding = ({ onDone }) => {
       {step === 1 && (
         <>
           <div style={{ fontSize: 64, marginBottom: 16 }}>🔔</div>
-          <h2
-            style={{ color: "white", fontSize: 24, fontWeight: 800, margin: 0 }}
-          >
+          <h2 style={{ color: "white", fontSize: 24, fontWeight: 800, margin: 0 }}>
             Stay Updated!
           </h2>
-          <p
-            style={{
-              color: "#9ca3af",
-              fontSize: 15,
-              marginTop: 12,
-              maxWidth: 300,
-              lineHeight: 1.6,
-            }}
-          >
-            Get notified about new deals, order updates and exclusive offers
-            from Obisco Store.
+          <p style={{ color: "#9ca3af", fontSize: 15, marginTop: 12, maxWidth: 300, lineHeight: 1.6 }}>
+            Get notified about new deals, order updates and exclusive offers from Obisco Store.
           </p>
           <button
             onClick={requestNotification}
             style={{
-              marginTop: 32,
-              backgroundColor: "#f97316",
-              color: "white",
-              border: "none",
-              borderRadius: 50,
-              padding: "14px 40px",
-              fontSize: 16,
-              fontWeight: 700,
-              cursor: "pointer",
+              marginTop: 32, backgroundColor: "#f97316", color: "white",
+              border: "none", borderRadius: 50, padding: "14px 40px",
+              fontSize: 16, fontWeight: 700, cursor: "pointer",
             }}
           >
             Allow Notifications
@@ -139,12 +107,8 @@ const Onboarding = ({ onDone }) => {
           <button
             onClick={() => onDone(false)}
             style={{
-              marginTop: 12,
-              backgroundColor: "transparent",
-              color: "#6b7280",
-              border: "none",
-              fontSize: 14,
-              cursor: "pointer",
+              marginTop: 12, backgroundColor: "transparent", color: "#6b7280",
+              border: "none", fontSize: 14, cursor: "pointer",
             }}
           >
             Skip for now
@@ -177,6 +141,9 @@ const App = () => {
   const [shippingOpen, setShippingOpen] = useState(false);
   const [walletOpen, setWalletOpen] = useState(false);
   const [walletBalance, setWalletBalance] = useState(0);
+  const [locked, setLocked] = useState(() => hasLock());
+  const [showLockOffer, setShowLockOffer] = useState(false);
+  const [showSetPin, setShowSetPin] = useState(false);
 
   const [wishlist, setWishlist] = useState(() => {
     try {
@@ -189,8 +156,8 @@ const App = () => {
 
   // ── Fetch wallet balance ──
   const refreshWallet = async () => {
-    const token = localStorage.getItem("token");
-    if (!token || token === "null") return;
+    const token = localStorage.getItem('token');
+    if (!token || token === 'null') return;
     try {
       const data = await getWallet();
       if (data.balance !== undefined) {
@@ -205,14 +172,15 @@ const App = () => {
   useEffect(() => {
     const timer = setTimeout(() => refreshWallet(), 300);
     const handleFocus = () => refreshWallet();
-    window.addEventListener("focus", handleFocus);
-    window.addEventListener("wallet:updated", handleFocus);
+    window.addEventListener('focus', handleFocus);
+    window.addEventListener('wallet:updated', handleFocus);
     return () => {
       clearTimeout(timer);
-      window.removeEventListener("focus", handleFocus);
-      window.removeEventListener("wallet:updated", handleFocus);
+      window.removeEventListener('focus', handleFocus);
+      window.removeEventListener('wallet:updated', handleFocus);
     };
   }, []);
+
 
   useEffect(() => {
     if (!authOpen) {
@@ -273,6 +241,38 @@ const App = () => {
     }
   }, []);
 
+  // ── App lock: lock again when the app was in the background for a while ──
+  useEffect(() => {
+    let hiddenAt = null;
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") {
+        hiddenAt = Date.now();
+        return;
+      }
+      if (hiddenAt && Date.now() - hiddenAt > LOCK_AFTER_MS && hasLock()) {
+        setLocked(true);
+      }
+      hiddenAt = null;
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => document.removeEventListener("visibilitychange", onVisibility);
+  }, []);
+
+  // ── App lock: offer a PIN once to logged-in customers who have none ──
+  useEffect(() => {
+    if (authOpen || showOnboarding) return;
+    const uid = getCurrentUserId();
+    if (!uid || hasLock() || localStorage.getItem(`obisco_lock_offer_${uid}`)) return;
+    const t = setTimeout(() => setShowLockOffer(true), 1500);
+    return () => clearTimeout(t);
+  }, [authOpen, showOnboarding]);
+
+  const dismissLockOffer = () => {
+    const uid = getCurrentUserId();
+    if (uid) localStorage.setItem(`obisco_lock_offer_${uid}`, "1");
+    setShowLockOffer(false);
+  };
+
   const requestNotificationToken = async () => {
     try {
       if (!messaging) return;
@@ -281,15 +281,12 @@ const App = () => {
       });
       if (token) {
         console.log("FCM Token:", token);
-        await fetch(
-          `${import.meta.env.VITE_API_URL}/api/notifications/save-token`,
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            credentials: "include",
-            body: JSON.stringify({ token }),
-          },
-        );
+        await fetch(`${import.meta.env.VITE_API_URL}/api/notifications/save-token`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "include",
+          body: JSON.stringify({ token }),
+        });
       }
     } catch (err) {
       console.log("Notification token error:", err.message);
@@ -370,9 +367,7 @@ const App = () => {
     setSelectedCategory(category);
     setSearchQuery("");
     setTimeout(() => {
-      document
-        .getElementById("products")
-        ?.scrollIntoView({ behavior: "smooth" });
+      document.getElementById("products")?.scrollIntoView({ behavior: "smooth" });
     }, 100);
   };
 
@@ -391,10 +386,54 @@ const App = () => {
   if (window.location.pathname === "/privacy-policy") {
     return <PrivacyPolicy open={true} setOpen={() => {}} />;
   }
+ 
 
   return (
     <>
       {showOnboarding && <Onboarding onDone={handleOnboardingDone} />}
+
+      {locked && <LockScreen onUnlock={() => setLocked(false)} />}
+
+      {showLockOffer && !showSetPin && !locked && (
+        <div
+          role="dialog"
+          aria-label="Protect your wallet"
+          className="fixed bottom-4 left-4 right-4 sm:left-auto sm:right-4 sm:w-96 z-[200] bg-gray-900 text-white rounded-3xl p-5 shadow-2xl"
+        >
+          <p className="font-black text-base">Protect your wallet</p>
+          <p className="text-sm text-gray-300 mt-1">
+            Set a 4-digit PIN so only you can open the app.
+          </p>
+          <div className="flex gap-3 mt-4">
+            <button
+              onClick={dismissLockOffer}
+              className="flex-1 h-11 rounded-full border border-gray-600 text-gray-200 font-bold text-sm"
+            >
+              Not now
+            </button>
+            <button
+              onClick={() => setShowSetPin(true)}
+              className="flex-1 h-11 rounded-full bg-orange-500 text-gray-900 font-black text-sm"
+            >
+              Set PIN
+            </button>
+          </div>
+        </div>
+      )}
+
+      {showSetPin && (
+        <SetPinModal
+          onDone={() => {
+            setShowSetPin(false);
+            dismissLockOffer();
+          }}
+          onCancel={() => {
+            setShowSetPin(false);
+            dismissLockOffer();
+          }}
+        />
+      )}
+
 
       <Navbar
         searchQuery={searchQuery}
@@ -416,16 +455,18 @@ const App = () => {
         setWalletOpen={setWalletOpen}
         walletBalance={walletBalance}
       />
-      <HomePage
-        addToCart={addToCart}
-        addToWishlist={addToWishlist}
-        isWishlisted={isWishlisted}
-        setActiveDepartment={setActiveDepartment}
-        setShowVTU={setShowVTU}
-        setWalletOpen={setWalletOpen}
-        walletBalance={walletBalance}
-      />
 
+      {activeDepartment === "home" && (
+        <HomePage
+          addToCart={addToCart}
+          addToWishlist={addToWishlist}
+          isWishlisted={isWishlisted}
+          setActiveDepartment={setActiveDepartment}
+          setShowVTU={setShowVTU}
+          setWalletOpen={setWalletOpen}
+          walletBalance={walletBalance}
+        />
+      )}
       {activeDepartment === "gadgets" && (
         <Products
           searchQuery={searchQuery}
@@ -435,6 +476,7 @@ const App = () => {
         />
       )}
       {activeDepartment === "fashion" && <FashionPage {...sharedProps} />}
+      
 
       <Footer
         setPrivacyOpen={setPrivacyOpen}
